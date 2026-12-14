@@ -57,17 +57,25 @@ class FlashAttention2Function(torch.autograd.Function):
                         
                         # --- STUDENT IMPLEMENTATION REQUIRED HERE ---
                         # 1. Apply causal masking if is_causal is True.
-                        #
+                        if is_causal:
+                            # Same rule as your loop (keep if row + q_start >= col + k_start),
+                            # built on the GPU in one shot, sized to the actual (possibly smaller) last tile.
+                            q_idx = torch.arange(q_start, q_end, device=Q.device).unsqueeze(-1)  # (rows, 1)
+                            k_idx = torch.arange(k_start, k_end, device=Q.device).unsqueeze(0)   # (1, cols)
+                            mask = torch.where(q_idx >= k_idx, 0.0, float('-inf'))
+                            S_ij = S_ij + mask
                         # 2. Compute the new running maximum
-                        #
+                        new_m_i = torch.maximum(m_i, torch.max(S_ij, dim=-1).values)
                         # 3. Rescale the previous accumulators (o_i, l_i)
-                        #
+                        o_i = o_i * torch.exp(m_i - new_m_i).unsqueeze(-1)
+                        l_i = l_i * torch.exp(m_i - new_m_i)
                         # 4. Compute the probabilities for the current tile, P_tilde_ij = exp(S_ij - m_new).
-                        #
+                        P_tilde_ij = torch.exp(S_ij - new_m_i.unsqueeze(-1))
                         # 5. Accumulate the current tile's contribution to the accumulators to update l_i and o_i
-                        #
+                        o_i += (P_tilde_ij @ V_tile.to(torch.float32))  # matmul needs matching dtypes; keep float32 for accuracy
+                        l_i += P_tilde_ij.sum(axis=-1) 
                         # 6. Update the running max for the next iteration
-                        
+                        m_i = new_m_i
                         # --- END OF STUDENT IMPLEMENTATION ---
 
                     # After iterating through all key tiles, normalize the output
