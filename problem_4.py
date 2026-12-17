@@ -49,8 +49,10 @@ def _flash_attention_forward_causal_kernel(
     # Process key/value blocks that are strictly in the past (q_idx > k_idx).
     for start_n in range(0, q_block_idx * BLOCK_M, BLOCK_N):
         # --- STUDENT IMPLEMENTATION REQUIRED HERE ---
+        
         # Implement the logic for the off-diagonal blocks.
         # This is very similar to the non-causal version from Problem 3.
+
         # 1. Load the K and V blocks for the current iteration.
         # 2. Compute the attention scores (S_ij).
         # 3. Update the online softmax statistics (m_i, l_i) and the accumulator (acc).

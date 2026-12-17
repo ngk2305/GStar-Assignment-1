@@ -64,11 +64,19 @@ def _flash_attention_forward_kernel(
         # --- STUDENT IMPLEMENTATION REQUIRED HERE ---
         # Implement the online softmax update logic.
         # 1. Find the new running maximum (`m_new`).
+        s_ij = tl.where(k_offsets[None,:] < SEQ_LEN, s_ij, -float('inf'))
+        m_new = tl.maximum(m_i, tl.max(s_ij, axis=-1))
         # 2. Rescale the existing accumulator (`acc`) and denominator (`l_i`).
+        acc = acc * tl.exp2(m_i - m_new)[:, None]
+        l_i = l_i * tl.exp2(m_i - m_new)
         # 3. Compute the attention probabilities for the current tile (`p_ij`).
+        p_ij = tl.exp2(s_ij - m_new[:, None])
         # 4. Update the accumulator `acc` using `p_ij` and `v_block`.
         # 5. Update the denominator `l_i`.
+        acc += tl.dot(p_ij.to(v_block.dtype),  v_block)  # matmul needs matching dtypes; keep float32 for accuracy
+        l_i += p_ij.sum(axis=-1) 
         # 6. Update the running maximum `m_i` for the next iteration.
+        m_i = m_new
         pass
         # --- END OF STUDENT IMPLEMENTATION ---
 
